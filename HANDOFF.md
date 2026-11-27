@@ -29,11 +29,11 @@ Two Firebase Auth (Email/Password) users: Gia and Christabel. Emails live in **o
 3. After deploying, check the live `index.html` serves the new version numbers.
 
 ### Current cache-buster versions
-- `styles.css?v=9`, `app.js?v=42`, `timetable.js?v=1`, `planner.js?v=3`, `revision.js?v=21`, `syllabus.js?v=19`, `packview.js?v=4`
+- `styles.css?v=10`, `app.js?v=43`, `timetable.js?v=1`, `planner.js?v=3`, `revision.js?v=22`, `syllabus.js?v=19`, `packview.js?v=4`
 
 ## 🧪 Testing without logging in (demo mode)
 
-`python3 -m http.server 8765` from the repo root (or the `gia-game-plan` entry in `.claude/launch.json`), then `http://localhost:8765/?demo=gia` or `?demo=mum`. An import map in `index.html` swaps the three Firebase modules for `dev/mock/*.js`: an in-browser database saved to localStorage (`gia-demo-db`) with live updates. Only on localhost with `?demo`. "Log out" in demo wipes the demo data. There is no Node on this Mac: the email scripts were checked by running them in the browser against the demo data with stubbed `firebase-admin`/`nodemailer`; test for real with **Run workflow** on GitHub.
+`python3 -m http.server 8767` from the repo root (or the `gia-game-plan` entry in `.claude/launch.json`, port 8767 since another project uses 8765 on this Mac), then `http://localhost:8767/?demo=gia` or `?demo=mum`. An import map in `index.html` swaps the three Firebase modules for `dev/mock/*.js`: an in-browser database saved to localStorage (`gia-demo-db`) with live updates. Only on localhost with `?demo`. "Log out" in demo wipes the demo data. There is no Node on this Mac: the email scripts were checked by running them in the browser against the demo data with stubbed `firebase-admin`/`nodemailer`; test for real with **Run workflow** on GitHub.
 
 ---
 
@@ -65,7 +65,7 @@ Two Firebase Auth (Email/Password) users: Gia and Christabel. Emails live in **o
 - `holidays` {from, to, name}
 - `weeklog/{weekMonday}` {pillarsMet, rating, onTarget, wushu, revision, creations, readingDays}: drives streaks, badges, belts, emails
 - Revision: `revprogress/{topicId}`, `revsessions`, `revtests`, `revpractice/{packId}` {answers, cards, cardLog, quizzes, drills, done (Submitted), sent (already sent for marking)}, `meta/revision_v1`
-- `studysessions` (one subject per session, picked at Start; Christabel's choice so timings stay clear) {by, date, start, end, mins, subjects[], status running|done, conf, notes, answers, answersBy, grades{subject:gradeId}, practice{subject:{quizzes, cards, notYet}}, emailed}: Gia's timed study sessions (Start / End bar on every Revision page and in Progress). While one runs, model answers are hidden. Ending it puts her new answers into one `revgrade` set per subject. Sessions of 20+ min count toward the weekly revision target.
+- `studysessions` (one subject per session, picked at Start; Christabel's choice so timings stay clear) {by, date, start, end, mins, subjects[], status running|done, conf, notes, answers, answersBy, grades{subject:gradeId}, practice{subject:{quizzes, cards, notYet}}, emailed}: Gia's timed study sessions (Start / End bar on every Revision page and in Progress). While one runs, model answers are hidden. Ending it puts her new answers into one `revgrade` set per subject. Sessions of 20+ min count toward the weekly revision target. A session open longer than 3 hours (`LONG_SESSION`, she forgot to end it) shows a warning, and ending it leaves the minutes blank for her to type the real time (no more automatic 240).
 - `revgrade` {sessionId, subject, date, by, items[{q, marks, answer, guide}], prompt, practice, status waiting|graded, feedback, score}: Christabel copies `prompt` into Claude and pastes the feedback and score back (Revision ▸ Ready to grade, or Progress ▸ Study sessions).
 - `meta/seeded`: first-run flag; its timestamp is the app start date (Wushu classes before it only count if marked)
 

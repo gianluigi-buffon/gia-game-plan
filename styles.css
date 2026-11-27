@@ -357,3 +357,4 @@ details summary{list-style-position:inside}
 .pk-bookchip{cursor:pointer;background:transparent;color:var(--muted)}
 .pk-bookchip.on{background:var(--accent-bg);color:var(--accent);border-color:var(--accent-line)}
 .pk-book-h{flex-basis:100%;margin:8px 0 0;font-size:.8rem;font-weight:700;color:var(--accent)}
+.rv-stale{color:var(--amber);margin-top:6px}

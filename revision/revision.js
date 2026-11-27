@@ -247,6 +247,9 @@ const subjNames = (keys) => keys.map(k => subjectByKey(k)?.name || k).join(", ")
 // Subject names for the session table, chips and emails.
 const shortNames = (keys) => keys.map(k => subjectByKey(k)?.name || k).join(", ");
 const hhmm = (iso) => iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
+const LONG_SESSION = 180; // minutes: longer than this, she probably forgot to end it
+// "09:34", or "Sat 21 Nov, 09:34" when it wasn't today
+const startedAt = (iso) => ymd(new Date(iso)) === todayStr() ? hhmm(iso) : `${fmtDate(ymd(new Date(iso)))}, ${hhmm(iso)}`;
 const minsSince = (iso) => Math.max(0, Math.round((Date.now() - new Date(iso)) / 6e4));
 export const runningSession = () => R.study.find(s => s.status === "running" && s.by === ME().email);
 const anyRunning = () => R.study.find(s => s.status === "running");
@@ -376,16 +379,20 @@ function sessionControl(host) {
     return;
   }
   if (sessUI.mode !== "end" || sessUI.id !== run.id) {
-    box.innerHTML = `<div class="card rv-sbar on"><div class="row-between"><div><b>⏱️ Session running · <span class="rv-timer" data-start="${run.start}">${minsSince(run.start)}</span> min</b><div class="muted small">${esc(shortNames(run.subjects))} · started ${hhmm(run.start)} · model answers hidden until you end it</div></div><button class="btn primary" type="button">■ End session</button></div></div>`;
-    box.querySelector("button").onclick = () => { sessUI = { ...sessUI, mode: "end", id: run.id, picks: run.subjects.slice(0, 1), conf: 0, notes: "", drafts: true, mins: Math.max(1, Math.min(minsSince(run.start), 240)) }; redraw(); };
+    const stale = minsSince(run.start) > LONG_SESSION;
+    box.innerHTML = `<div class="card rv-sbar on"><div class="row-between"><div><b>⏱️ Session running · <span class="rv-timer" data-start="${run.start}">${minsSince(run.start)}</span> min</b><div class="muted small">${esc(shortNames(run.subjects))} · started ${startedAt(run.start)} · model answers hidden until you end it</div>${stale ? `<div class="small rv-stale">⚠️ This session is still open from ${startedAt(run.start)}. If you've finished, tap End session and type how long you actually revised.</div>` : ""}</div><button class="btn primary" type="button">■ End session</button></div></div>`;
+    // A session left open for hours (forgot to end it) doesn't fill in the minutes: Gia types the real time.
+    box.querySelector("button").onclick = () => { const el = minsSince(run.start); sessUI = { ...sessUI, mode: "end", id: run.id, picks: run.subjects.slice(0, 1), conf: 0, notes: "", drafts: true, mins: el > LONG_SESSION ? null : Math.max(1, el) }; redraw(); };
     return;
   }
   // End panel
   const c = document.createElement("div"); c.className = "card rv-sbar on";
-  c.innerHTML = `<b>■ End session</b><div class="muted small">Started ${hhmm(run.start)}. The subject you revised:</div>`;
+  c.innerHTML = `<b>■ End session</b><div class="muted small">Started ${startedAt(run.start)}. The subject you revised:</div>`;
   c.appendChild(chips(sessUI.picks, k => { sessUI.picks = [k]; redraw(); }));
   const rest = document.createElement("div");
-  rest.innerHTML = `<label class="rv-slab">Minutes revised <input type="number" min="1" max="600" class="mininput rv-smins" value="${sessUI.mins}"></label>
+  const openFor = minsSince(run.start);
+  rest.innerHTML = `${openFor > LONG_SESSION ? `<div class="small rv-stale">⚠️ This session has been open since ${startedAt(run.start)} (${openFor >= 1440 ? `${Math.floor(openFor / 1440)} day${openFor >= 2880 ? "s" : ""}` : `${Math.floor(openFor / 60)} hours`}). Type the minutes you actually spent revising.</div>` : ""}
+    <label class="rv-slab">Minutes revised <input type="number" min="1" max="600" class="mininput rv-smins" placeholder="e.g. 45" value="${sessUI.mins ?? ""}"></label>
     <div class="muted small">How confident do you feel now? (1 = shaky, 5 = could teach it)</div>
     <div class="rv-conf-row">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-c="${n}" class="${sessUI.conf === n ? "on" : ""}">${n}</button>`).join("")}</div>
     <input type="text" class="mininput rv-snotes" placeholder="Notes: what did you do? anything to recheck? (optional)" value="${esc(sessUI.notes)}">
@@ -407,6 +414,8 @@ function sessionControl(host) {
     if (!sessUI.picks.length) return alert("Pick the subject you revised.");
     if (!sessUI.conf) return alert("Tap how confident you feel (1–5).");
     if (!(sessUI.mins > 0)) return alert("How many minutes did you revise?");
+    if (sessUI.mins > 600) return alert("That's more than 10 hours. Type the minutes you actually revised.");
+    if (sessUI.mins > LONG_SESSION && !confirm(`${sessUI.mins} minutes is over 3 hours. Is that right?`)) return;
     fin.disabled = true; fin.textContent = "Saving…";
     try { await endSession(run, { subjects: sessUI.picks, conf: sessUI.conf, notes: sessUI.notes, mins: Math.round(sessUI.mins), drafts: sessUI.drafts }); sessUI.mode = null; }
     catch (e) { alert("Couldn't save: " + e.message); fin.disabled = false; fin.textContent = "✓ Finish session"; }
