@@ -21,7 +21,7 @@ const fmt = (s, o = { weekday: "short", day: "numeric", month: "short" }) => new
 
 let DB, F, ME, PEOPLE, root, ON_CHANGE = () => {};
 const W = { log: new Map(), tests: new Map(), start: null, jointIntro: "" };
-const ui = { week: null, day: null, testsFor: null };
+const ui = { week: null, day: null, testsFor: null, sw: null }; // sw = running stopwatch { k, date, start }
 
 // People in a fixed order: Gia first, then the parent. Key = lower-case first name.
 const people = () => Object.entries(PEOPLE).map(([email, name]) => ({ email, name, key: name.toLowerCase(), emoji: name === "Gia" ? "🐶" : "👩" }))
@@ -51,16 +51,24 @@ export function waveWeek(date = todayStr()) {
 }
 
 // ---------- writes ----------
-async function setDone(date, on, note) {
+// My entry for a day: { done, at, note, mins, startedAt, items: { "<section>-<row>": { ok, v, at } } }.
+// Always written whole, so it behaves the same with Firestore's deep merge and the demo's shallow one.
+const myEntry = (date) => W.log.get(date)?.[meKey()] || {};
+async function saveEntry(date, entry) {
   const key = meKey(); if (!key) return;
-  const ref = F.doc(DB, "workoutlog", date);
-  if (on) {
-    await F.setDoc(ref, { [key]: { done: true, at: new Date().toISOString(), note: note || "" } }, { merge: true });
-    if (!W.start) await F.setDoc(F.doc(DB, "meta", "workout"), { start: mondayOf(date) }, { merge: true }); // the wave starts on the first ticked week
-  } else {
-    const cur = { ...(W.log.get(date) || {}) }; delete cur[key];
-    await F.setDoc(ref, cur); // rewrite without my entry
-  }
+  W.log.set(date, { ...(W.log.get(date) || {}), [key]: entry }); // show it straight away
+  await F.setDoc(F.doc(DB, "workoutlog", date), { [key]: entry }, { merge: true });
+  if (!W.start && (entry.done || Object.values(entry.items || {}).some(x => x.ok)))
+    await F.setDoc(F.doc(DB, "meta", "workout"), { start: mondayOf(date) }, { merge: true }); // the wave starts on the first week anyone trains
+}
+async function setDone(date, on, extra = {}) {
+  const cur = myEntry(date), now = new Date().toISOString();
+  await saveEntry(date, on ? { ...cur, ...extra, done: true, at: now, startedAt: null } : { ...cur, done: false, at: now });
+}
+async function setItem(date, k, patch) {
+  const cur = myEntry(date), items = { ...(cur.items || {}) };
+  items[k] = { ...(items[k] || {}), ...patch, at: new Date().toISOString() };
+  await saveEntry(date, { ...cur, items });
 }
 async function saveTests(week, vals) {
   const key = meKey(); if (!key) return;
@@ -94,7 +102,8 @@ function render() {
   const days = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(wk, i));
   const cell = (date, p) => {
     const d = dow(date), done = didOn(date, p.key), future = date > t, isMe = p.key === mine;
-    const label = done ? "✅" : d === 0 ? "😴" : d === 6 ? "○" : future ? "" : "·";
+    const part = !done && Object.values(W.log.get(date)?.[p.key]?.items || {}).some(x => x.ok);
+    const label = done ? "✅" : part ? "◐" : d === 0 ? "😴" : d === 6 ? "○" : future ? "" : "·";
     const title = `${p.name} · ${fmt(date)}${done ? " · done" : ""}${W.log.get(date)?.[p.key]?.note ? " · " + W.log.get(date)[p.key].note : ""}`;
     return `<td class="wo-c${done ? " on" : ""}${date === t ? " today" : ""}${isMe && !future && d !== 0 ? " mine" : ""}" ${isMe && !future && d !== 0 ? `data-tick="${date}"` : ""} title="${esc(title)}">${label}</td>`;
   };
@@ -104,27 +113,48 @@ function render() {
       <span><button class="btn tiny ghost" data-wk="-7" type="button">‹</button> ${isThisWeek ? "" : `<button class="btn tiny ghost" data-wk="0" type="button">This week</button> `}<button class="btn tiny ghost" data-wk="7" type="button" ${isThisWeek ? "disabled" : ""}>›</button></span></div>
     <div class="wo-scroll"><table class="wo-grid"><thead><tr><th></th>${days.map(s => `<th class="${s === t ? "today" : ""}">${fmt(s, { weekday: "short" })}<div class="muted">${fmt(s, { day: "numeric" })}</div></th>`).join("")}<th>Total</th></tr></thead>
     <tbody>${ppl.map(p => `<tr><th class="wo-who">${p.emoji} ${esc(p.name)}</th>${days.map(s => cell(s, p)).join("")}<td class="wo-tot">${workoutWeek(p.key, wk)}/5</td></tr>`).join("")}</tbody></table></div>
-    <div class="muted small">Tap a day in your own row to tick or untick it. ○ Saturday is optional recovery · 😴 Sunday is rest.</div>
+    <div class="muted small">Tap a day in your own row to tick or untick it. ✅ done · ◐ started · ○ Saturday is optional · 😴 Sunday is rest.</div>
     <div class="small" style="margin-top:6px">${monthLine(ppl)}</div>
   </div>`;
 
-  // Today / chosen day
-  const dsel = ui.day, D = DAYS[dsel];
-  const tickDate = t; // the button always marks today
-  const doneToday = didOn(tickDate, mine), todayDow = dow(t);
-  html += `<div class="wo-daychips">${[1, 2, 3, 4, 5, 6, 0].map(n => `<button type="button" class="chip${n === dsel ? " on" : ""}" data-day="${n}">${DAYS[n].emoji} ${DAYS[n].name.slice(0, 3)}${n === todayDow ? " ·today" : ""}</button>`).join("")}</div>
+  // The chosen day of the week shown above, with a tick, a value box and (for timed items) a stopwatch on every exercise.
+  const dsel = ui.day, D = DAYS[dsel], todayDow = dow(t);
+  const date = addDays(wk, (dsel + 6) % 7), future = date > t;
+  const E = myEntry(date), items = E.items || {};
+  const list = dayItems(D);
+  const okN = list.filter(x => items[x.k]?.ok).length;
+  const canEdit = !future && dsel !== 0;
+  const running = date === t && E.startedAt && !E.done;
+  const itemRow = (x) => {
+    const it = items[x.k] || {}, sw = ui.sw && ui.sw.k === x.k && ui.sw.date === date;
+    return `<div class="wo-it${it.ok ? " ok" : ""}">
+      <button type="button" class="wo-chk" ${canEdit ? `data-ik="${x.k}"` : "disabled"} aria-label="Done">${it.ok ? "✓" : ""}</button>
+      <div class="wo-lab">${esc(x.label)}${x.detail ? `<div class="muted small">${esc(x.detail)}</div>` : ""}</div>
+      ${canEdit ? `<input class="wo-val" data-iv="${x.k}" placeholder="${x.unit || "note"}" value="${esc(it.v || "")}" ${sw ? "disabled" : ""}>
+        ${x.timed ? `<button type="button" class="wo-sw${sw ? " on" : ""}" data-sw="${x.k}" title="Stopwatch">${sw ? `■ <span data-swshow>0:00</span>` : "⏱"}</button>` : ""}`
+        : it.v ? `<span class="small">${esc(it.v)}</span>` : ""}
+    </div>`;
+  };
+  let ctl = "";
+  if (dsel === 0) ctl = `<p class="muted small">Sunday: complete rest. 😴</p>`;
+  else if (future) ctl = `<p class="muted small">This is ${fmt(date)}: come back on the day to tick it off.</p>`;
+  else if (E.done) ctl = `<div class="wo-done">✅ Done${E.mins ? ` · ⏱ ${E.mins} min` : ""} · ${okN}/${list.length} exercises${E.note ? ` · “${esc(E.note)}”` : ""} <button class="btn tiny ghost" id="woUndo" type="button">Undo</button></div>`;
+  else ctl = `${date === t ? (running
+      ? `<div class="wo-clock">⏱ Workout running <b data-wclock="${E.startedAt}">0:00</b></div>`
+      : `<button class="btn wo-btn" id="woStart" type="button">▶ Start workout timer</button>`) : ""}
+    <div class="wo-fin"><label class="small">Minutes <input type="number" min="1" max="240" id="woMins" class="mininput wo-mins" placeholder="${running ? "auto" : "e.g. 45"}" ${running ? "disabled" : ""}></label>
+    <input type="text" id="woNote" class="mininput" placeholder="Note (optional): effort /10, anything sore, what you changed" value="${esc(E.note || "")}"></div>
+    <button class="btn primary wo-btn" id="woDo" type="button">✓ ${running ? "Finish workout" : "Mark " + (date === t ? "today's" : fmt(date) + "'s") + " workout done"}</button>`;
+  html += `<div class="wo-daychips">${[1, 2, 3, 4, 5, 6, 0].map(n => { const d2 = addDays(wk, (n + 6) % 7), e2 = W.log.get(d2)?.[mine]; return `<button type="button" class="chip${n === dsel ? " on" : ""}" data-day="${n}">${e2?.done ? "✅" : DAYS[n].emoji} ${DAYS[n].name.slice(0, 3)} ${fmt(d2, { day: "numeric" })}${d2 === t ? " ·today" : ""}</button>`; }).join("")}</div>
     <div class="card wo-day">
-      <div class="row-between"><div><b>${D.emoji} ${esc(D.name)}: ${esc(D.title)}</b><div class="muted small">${esc(D.focus)}${D.rest || D.optional ? "" : " · 45–50 minutes"}</div></div></div>
+      <div><b>${D.emoji} ${esc(D.name)} ${fmt(date, { day: "numeric", month: "short" })}: ${esc(D.title)}</b><div class="muted small">${esc(D.focus)}${D.rest || D.optional ? "" : " · 45–50 minutes"}</div></div>
       <div class="small" style="margin-top:6px">${esc(D.structure)}</div>
-      ${D.sections.map((sec, i) => `<details class="wo-sec" data-k="d${dsel}-${i}" ${open.has(`d${dsel}-${i}`) ? "open" : ""}><summary><b>${esc(sec.t)}</b>${sec.m ? ` <span class="muted small">${sec.m} min</span>` : ""}</summary>
+      ${list.length ? `<div class="wo-prog"><div class="progress"><div class="bar" style="width:${100 * okN / list.length}%"></div></div><span class="small muted">${okN}/${list.length} exercises ticked${canEdit ? " · tick each one, add a time or reps, or use ⏱" : ""}</span></div>` : ""}
+      ${D.sections.map((sec, si) => `<details class="wo-sec" data-k="d${dsel}-${si}" ${open.has(`d${dsel}-${si}`) || (!open.size && si === 0) ? "open" : ""}><summary><b>${esc(sec.t)}</b>${sec.m ? ` <span class="muted small">${sec.m} min</span>` : ""} <span class="muted small">${list.filter(x => x.si === si && items[x.k]?.ok).length}/${list.filter(x => x.si === si).length}</span></summary>
         ${sec.intro ? `<p class="small">${esc(sec.intro)}</p>` : ""}
-        ${sec.items ? `<ul class="pk-ul">${sec.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
-        ${sec.rows ? `<div class="wo-scroll"><table class="rv-table wo-tbl"><thead><tr>${sec.cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${sec.rows.map(r => `<tr>${r.map((c, j) => `<td class="${j ? "small" : ""}">${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>` : ""}
+        ${list.filter(x => x.si === si).map(itemRow).join("")}
         ${sec.note ? `<p class="muted small">${esc(sec.note)}</p>` : ""}</details>`).join("")}
-      ${todayDow === 0 ? `<p class="muted small" style="margin-top:8px">Today is Sunday: complete rest. 😴</p>`
-        : doneToday ? `<div class="wo-done">✅ You did today's workout${W.log.get(t)?.[mine]?.note ? `: “${esc(W.log.get(t)[mine].note)}”` : ""} <button class="btn tiny ghost" id="woUndo" type="button">Undo</button></div>`
-        : `<input type="text" id="woNote" class="mininput" placeholder="Note (optional): effort /10, anything that felt sore, what you changed" />
-           <button class="btn primary wo-btn" id="woDo" type="button">✓ I did today's workout (${esc(DAYS[todayDow].name)})</button>`}
+      ${ctl}
     </div>`;
 
   // Weekly check
@@ -167,11 +197,28 @@ function render() {
     const date = c.dataset.tick, on = didOn(date, mine);
     if (on && !confirm(`Untick your workout on ${fmt(date)}?`)) return;
     setDone(date, !on);
+    ui.day = dow(date); // show that day's exercises below
   });
+  root.querySelectorAll("[data-ik]").forEach(b => b.onclick = () => setItem(date, b.dataset.ik, { ok: !items[b.dataset.ik]?.ok }));
+  root.querySelectorAll("[data-iv]").forEach(inp => inp.onchange = () => { const v = inp.value.trim(); setItem(date, inp.dataset.iv, v ? { v, ok: true } : { v: "" }); });
+  root.querySelectorAll("[data-sw]").forEach(b => b.onclick = () => {
+    const k = b.dataset.sw;
+    if (ui.sw && ui.sw.k === k && ui.sw.date === date) { // stop: save the time and tick it
+      const sec = Math.round((Date.now() - ui.sw.start) / 1000); ui.sw = null;
+      setItem(date, k, { v: clock(sec), ok: true });
+    } else { ui.sw = { k, date, start: Date.now() }; render(); }
+  });
+  const startBtn = root.querySelector("#woStart");
+  if (startBtn) startBtn.onclick = () => saveEntry(t, { ...myEntry(t), startedAt: new Date().toISOString() });
   const doBtn = root.querySelector("#woDo");
-  if (doBtn) doBtn.onclick = () => { doBtn.disabled = true; setDone(t, true, root.querySelector("#woNote")?.value.trim()); };
+  if (doBtn) doBtn.onclick = () => {
+    const extra = { note: root.querySelector("#woNote")?.value.trim() || "" };
+    if (running) extra.mins = Math.max(1, Math.round((Date.now() - new Date(E.startedAt)) / 6e4));
+    else { const m = +root.querySelector("#woMins")?.value; if (m > 0) extra.mins = Math.round(m); }
+    doBtn.disabled = true; setDone(date, true, extra);
+  };
   const undo = root.querySelector("#woUndo");
-  if (undo) undo.onclick = () => { if (confirm("Untick today's workout?")) setDone(t, false); };
+  if (undo) undo.onclick = () => { if (confirm(`Untick your workout on ${fmt(date)}? Your exercise ticks stay.`)) setDone(date, false); };
   const st = root.querySelector("#woSaveTests");
   if (st) st.onclick = async () => {
     const vals = {};
@@ -180,6 +227,30 @@ function render() {
     try { await saveTests(thisWeek, vals); st.textContent = "✓ Saved"; } catch (e) { alert("Couldn't save: " + e.message); st.disabled = false; st.textContent = "Save my check for this week"; }
   };
 }
+
+// Every exercise of a day as a tickable item. Key "<section>-<row>" stays stable as long as the plan's order does.
+function dayItems(D) {
+  const out = [];
+  D.sections.forEach((sec, si) => {
+    (sec.rows || []).forEach((r, ri) => out.push(mk(si, ri, r[0], r.slice(1).join(" · "))));
+    (sec.items || []).forEach((txt, ri) => { const [a, ...b] = txt.split(" — "); out.push(mk(si, ri, a, b.join(" — "))); });
+  });
+  return out;
+  function mk(si, ri, label, detail) {
+    const d = (label + " " + detail).toLowerCase();
+    const unit = /sec|second/.test(d) ? "time" : /min/.test(d) ? "time" : /×/.test(d) ? "reps" : "";
+    return { k: `${si}-${ri}`, si, label, detail, timed: /sec|second|min/.test(d), unit };
+  }
+}
+const clock = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+// Live stopwatch and workout clock, without redrawing the page.
+setInterval(() => {
+  if (!root) return;
+  const sw = root.querySelector("[data-swshow]");
+  if (sw && ui.sw) sw.textContent = clock(Math.round((Date.now() - ui.sw.start) / 1000));
+  const wc = root.querySelector("[data-wclock]");
+  if (wc) wc.textContent = clock(Math.round((Date.now() - new Date(wc.dataset.wclock)) / 1000));
+}, 1000);
 
 function monthLine(ppl) {
   const t = todayStr(), m0 = t.slice(0, 8) + "01";
