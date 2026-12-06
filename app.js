@@ -6,6 +6,7 @@ import { buildDayPlan, WUSHU_DAYS } from "./planner.js?v=3";
 import { TIMETABLE, lessonsOn, nextLessonDate } from "./timetable.js?v=1";
 import { initRevision, sessionsFor, upcomingTests, overdueSessions, paceSummary, revisionCount, progressHtml as revisionProgressHtml, subjectName, openSubject as openRevisionSubject, render as renderRevision, gradeQueue, mountStudyLog } from "./revision/revision.js?v=22";
 import { HW_SUBJECTS as SUBJECTS, SUBJECT_GROUPS } from "./revision/syllabus.js?v=19";
+import { initWorkout, renderWorkout, workoutWeek, workoutDoneToday } from "./workout.js?v=1";
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
@@ -416,6 +417,11 @@ if (!CONFIGURED) {
         fs: { collection, doc, addDoc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, query, serverTimestamp },
         onChange: () => { renderToday(); renderDashboard(); scheduleProgress(); },
       });
+      initWorkout({
+        db, me: () => ME, people: PEOPLE, el: $("woRoot"),
+        fs: { collection, doc, setDoc, onSnapshot, query },
+        onChange: renderDashboard,
+      });
     } else {
       ME = null;
       $("app").classList.add("hidden");
@@ -454,6 +460,7 @@ function activateTab(name) {
   if (name === "progress") loadProgress();
   if (name === "home") renderDashboard();
   if (name === "revision") renderRevision();
+  if (name === "workout") renderWorkout();
   window.scrollTo(0, 0);
 }
 document.querySelectorAll(".tab").forEach(t => { t.onclick = () => activateTab(t.dataset.tab); });
@@ -1226,6 +1233,11 @@ function renderDashboard() {
     const toGrade = gradeQueue().length;
     const gradeNote = toGrade ? (isMum() ? `✍️ ${toGrade} to grade · ` : `✍️ ${toGrade} waiting for marking · `) : "";
     html += card("revision", "📖 Revision", rp.total ? `${rp.done}/${rp.total}` : "–", true, gradeNote + sub, (nt && nDays <= 2) || rp.behind || (toGrade && isMum()) ? "warn" : "");
+  }
+  {
+    const gw = workoutWeek("gia"), mw = workoutWeek("christabel"), me = (MY_NAME || "").toLowerCase();
+    const sub = new Date().getDay() === 0 ? "Sunday: rest day 😴" : workoutDoneToday(me) ? "you trained today ✅" : "not done today yet";
+    html += card("workout", "💪 Workout", `${gw}/5`, true, `Gia ${gw} · Christabel ${mw} this week · ${sub}`, workoutDoneToday(me) ? "good" : "");
   }
   html += card("today", "📅 Today's plan", DAY_NAMES[new Date().getDay()].slice(0, 3), true, "tap for your schedule");
   if (pg) {

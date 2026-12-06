@@ -55,6 +55,7 @@ async function build() {
   ]);
   const toGrade = (await getAll("revgrade")).filter((g) => g.status !== "graded").sort((a, b) => (a.date || "").localeCompare(b.date || ""));
   const studyWeek = (await getAll("studysessions")).filter((x) => x.status === "done");
+  const workoutLog = await getAll("workoutlog"); // one doc per day: { gia: {done}, christabel: {done} }
   const weekAgo = addDays(todayStr, -6);
   const isHoliday = (s) => holidays.some((h) => h.from && h.to && s >= h.from && s <= h.to);
 
@@ -153,6 +154,12 @@ async function build() {
   const sessWeek = studyWeek.filter((x) => x.date >= weekAgo && x.date <= todayStr);
   if (sessWeek.length) rBody += `<p>⏱️ Study sessions: <b>${sessWeek.length}</b> this week, ${sessWeek.reduce((n, x) => n + (x.mins || 0), 0)} minutes in total.</p>`;
   html += section("📖 Revision", rBody);
+  {
+    const wk = workoutLog.filter((d) => d.id >= weekAgo && d.id <= todayStr);
+    const count = (k) => wk.filter((d) => d[k]?.done).length;
+    const days = (k) => wk.filter((d) => d[k]?.done).map((d) => fmt(d.id)).join(", ");
+    if (workoutLog.length) html += section("💪 Workout (SWCCI programme)", `<p>Last 7 days: Gia <b>${count("gia")}</b> workout(s)${count("gia") ? ` (${days("gia")})` : ""} · Christabel <b>${count("christabel")}</b>${count("christabel") ? ` (${days("christabel")})` : ""}. Target: 5 a week.</p>`);
+  }
   if (toGrade.length) {
     const gBody = toGrade.map((g) => `<p><b>${esc((g.subjects?.length ? g.subjects : [g.subject]).join(", "))}</b> · ${(g.items || []).length} answer(s) sent ${fmt(g.date)}</p>
         <pre style="white-space:pre-wrap;font-family:Arial,sans-serif;font-size:13px;background:#f6f2fb;border:1px solid #e4dcef;border-radius:8px;padding:10px">${esc(g.prompt || "")}</pre>`).join("");

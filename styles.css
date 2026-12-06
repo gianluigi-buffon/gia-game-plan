@@ -358,3 +358,28 @@ details summary{list-style-position:inside}
 .pk-bookchip.on{background:var(--accent-bg);color:var(--accent);border-color:var(--accent-line)}
 .pk-book-h{flex-basis:100%;margin:8px 0 0;font-size:.8rem;font-weight:700;color:var(--accent)}
 .rv-stale{color:var(--amber);margin-top:6px}
+
+/* ===== Workout tab ===== */
+.wo-wave{border-left:4px solid var(--accent)}
+.wo-scroll{overflow-x:auto}
+.wo-grid{width:100%;border-collapse:collapse;margin:8px 0;text-align:center;font-size:.9rem}
+.wo-grid th{font-weight:600;font-size:.75rem;color:var(--muted);padding:4px 2px}
+.wo-grid th.today{color:var(--accent)}
+.wo-grid .wo-who{text-align:left;white-space:nowrap;color:var(--text);font-size:.85rem;padding-right:6px}
+.wo-c{height:38px;min-width:34px;border:1px solid var(--line);color:var(--muted)}
+.wo-c.today{border-color:var(--accent)}
+.wo-c.on{background:var(--good-bg)}
+.wo-c.mine{cursor:pointer}
+.wo-c.mine:hover{background:var(--card2)}
+.wo-tot{font-weight:700;padding-left:6px;white-space:nowrap}
+.wo-daychips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.wo-daychips .chip{cursor:pointer;background:transparent;color:var(--muted)}
+.wo-daychips .chip.on{background:var(--accent-bg);color:var(--accent);border-color:var(--accent-line)}
+.wo-sec{border-top:1px solid var(--line);padding:8px 0}
+.wo-sec summary{cursor:pointer}
+.wo-tbl td,.wo-tbl th{vertical-align:top}
+.wo-btn{width:100%;margin-top:8px}
+.wo-day .mininput,.wo-tests .mininput{width:100%;box-sizing:border-box;margin-top:8px}
+.wo-done{margin-top:10px;padding:10px;border-radius:10px;background:var(--good-bg);color:var(--good)}
+.wo-tgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:480px){.wo-tgrid{grid-template-columns:1fr}}

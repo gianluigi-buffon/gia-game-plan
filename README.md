@@ -14,6 +14,7 @@ Works on any device (phone, tablet, laptop) through a free web link.
 - **Study sessions**: Gia taps ▶ Start session before revising and ■ End session after. Model answers stay hidden while it runs; her submitted answers then go to Christabel (an email plus Revision ▸ Ready to grade) to paste into Claude for marking, and the feedback shows up for Gia.
 - **Creations**: Gia's 29 creations on the theme of feelings (23 by 13 Nov, 29 by 31 Dec), with a pace bar, her four "done" checks (Next, weekly wins, Substack, skill), creations grouped by month, and a list of skills she's grown.
 - **Wushu**: mark each class attended, missed, cancelled or rescheduled; monthly attendance; a missed-classes log with reasons and make-ups; gradings and competitions; a home practice checklist.
+- **Workout**: the SWCCI martial arts performance programme (5 days a week, 45–50 min). Gia and Christabel each tick the days they trained, see each other's week, follow the 4-week wave and log a weekly six-test check.
 - **Reading**: "I read today" with a streak, books reading now / want to read / finished, and star ratings.
 - **Progress**: a weekly score out of 10 from 4 targets (homework on time · 1 creation · Wushu classes · 2 revision rounds), star badges for streaks (First Spark, Rising Star, Supernova, Constellation) and gem levels from Pearl to Diamond.
 - **Emails**: a summary every Wednesday and Sunday at about 7pm IST, a monthly report on the 1st, and an email to Christabel within about 15 minutes of each finished study session (Part C).

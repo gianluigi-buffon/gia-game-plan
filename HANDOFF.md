@@ -29,7 +29,7 @@ Two Firebase Auth (Email/Password) users: Gia and Christabel. Emails live in **o
 3. After deploying, check the live `index.html` serves the new version numbers.
 
 ### Current cache-buster versions
-- `styles.css?v=10`, `app.js?v=43`, `timetable.js?v=1`, `planner.js?v=3`, `revision.js?v=22`, `syllabus.js?v=19`, `packview.js?v=4`
+- `styles.css?v=11`, `app.js?v=44`, `timetable.js?v=1`, `planner.js?v=3`, `revision.js?v=22`, `syllabus.js?v=19`, `packview.js?v=4`
 
 ## 🧪 Testing without logging in (demo mode)
 
@@ -43,6 +43,7 @@ Two Firebase Auth (Email/Password) users: Gia and Christabel. Emails live in **o
 - `styles.css`: plum and gold (puppy 🐶 logo) theme (CSS variables at the top), mobile-first.
 - `app.js`: Firebase wiring, auth, live subscriptions, all tabs, dashboard, progress/badges, quotes.
 - `timetable.js`: Gia's Grade 7 school timetable (subjects and times only, no school or teacher names: public repo). Shown in the Today tab (lessons inside the School block + a weekly card) and used by Homework's 'Due: next lesson' buttons. `hw` links a lesson to a subject key.
+- `workout-plan.js`: the SWCCI Advanced Martial Arts Performance Programme as data (Mon–Fri sessions, intensity, 4-week wave, progressions, recovery, joint-aware table, weekly tests). `workout.js`: the 💪 Workout tab, shared by both logins: a week grid with a row each for Gia and Christabel (each ticks only their own row), the day's session, the wave week, a weekly six-test check per person, streaks. The programme's sentence naming specific knee/heel conditions is NOT in the repo (public): it lives in Firestore `meta/workout_private.jointIntro` and shows in the joint-aware notes. Workouts don't count toward Gia's weekly score; they show on Home and in the digest.
 - `planner.js`: **pure** daily-plan builder (`dayTemplate()` = Gia's week). No Firebase.
 - `firebase-config.js`: Firebase web keys (empty until Part A is done; the login screen then shows a "not connected" note) + `PEOPLE`.
 - `firestore.rules`: rules template with placeholder emails.
@@ -62,6 +63,7 @@ Two Firebase Auth (Email/Password) users: Gia and Christabel. Emails live in **o
 - `routines` {title, kind:"practice"} + `dailylog/{YYYY-MM-DD}` {routineId: {by}}: home practice ticks
 - `books` {title, author, status (reading|want|finished), startedOn, finishedOn, rating}
 - `readinglog/{YYYY-MM-DD}` {mins, by}
+- `workoutlog/{YYYY-MM-DD}` {gia:{done, at, note}, christabel:{…}} · `workouttests/{weekMonday}` {gia:{horse, plank, front, side, pushups, balance, notes}, christabel:{…}} · `meta/workout` {start: Monday the 4-week wave began} · `meta/workout_private` {jointIntro}
 - `holidays` {from, to, name}
 - `weeklog/{weekMonday}` {pillarsMet, rating, onTarget, wushu, revision, creations, readingDays}: drives streaks, badges, belts, emails
 - Revision: `revprogress/{topicId}`, `revsessions`, `revtests`, `revpractice/{packId}` {answers, cards, cardLog, quizzes, drills, done (Submitted), sent (already sent for marking)}, `meta/revision_v1`
